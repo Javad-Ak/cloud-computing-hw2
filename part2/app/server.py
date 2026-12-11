@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable
 
 from app.queue import join as file_join
 from app.queue import take as file_take
+
+logger = logging.getLogger(__name__)
 
 try:
     from prometheus_client import (
@@ -109,6 +112,7 @@ def make_handler(
                     try:
                         QUEUE_LENGTH.set(length_fn())
                     except Exception:
+                        logger.exception("Failed to read queue length")
                         DB_ERRORS_TOTAL.labels(operation="length").inc()
                 payload = generate_latest()
                 self.send_response(200)
@@ -141,6 +145,7 @@ def make_handler(
                     self._send_text(400, "invalid", start, "POST")
                     return
                 except Exception:
+                    logger.exception("Failed to add a name to the queue")
                     if METRICS_ENABLED:
                         DB_ERRORS_TOTAL.labels(operation="join").inc()
                     self._send_text(503, "db unavailable", start, "POST")
@@ -154,6 +159,7 @@ def make_handler(
                     self._send_text(404, "empty", start, "POST")
                     return
                 except Exception:
+                    logger.exception("Failed to take a name from the queue")
                     if METRICS_ENABLED:
                         DB_ERRORS_TOTAL.labels(operation="take").inc()
                     self._send_text(503, "db unavailable", start, "POST")
