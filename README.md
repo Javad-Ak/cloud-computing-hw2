@@ -16,4 +16,4 @@
 - `.github/workflows/ci.yml` — CI/CD pipeline (`lint`, `test`, `build`, `push`, `pages`, `tag`)
 - `.github/workflows/deploy.yml` — Manual rollback of any Git tag to GitHub Pages
 
-See [demo.md](demo.md) for the presentation-day walkthrough.
+See [demo.md](demo.md) for the demo walkthrough.

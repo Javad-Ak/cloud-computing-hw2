@@ -1,4 +1,4 @@
-# Presentation day walkthrough
+# Demo walkthrough
 
 Run the commands in PowerShell 7 from the repository root. Start Docker Desktop in Linux container mode and have Python 3.12 available. The local demo uses ports 8000 and 9090. Keep the same PowerShell session for the Compose project names and queue URL.
 
