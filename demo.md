@@ -138,8 +138,31 @@ Expect the same passing 200-request report, `appendonly` set to `yes`, and `Ali`
 
 ## 9. Verify Prometheus and clean up
 
-1. Wait for at least two scrapes. On the [Prometheus targets page](http://localhost:9090/targets), show three `app` targets and one `db` exporter target marked `UP`.
-2. Run the concurrency command again to generate traffic. Query the metrics below in the [Prometheus query UI](http://localhost:9090/query). The final empty-queue probe generates a 404 for the error-rate graph. Use a short graph range around the test.
+### 9.1 Confirm Prometheus is collecting data
+
+Keep the Redis bonus stack from section 8 running. Open [Targets](http://localhost:9090/targets). After about 10 seconds, expect three `app` targets and one `db` exporter target marked **UP**. If the page will not open or a target is down, run these from `part2` and check the target's **Last Error** on the Targets page.
+
+```powershell
+docker compose -p $redisDemo -f compose.bonus.yaml ps
+docker compose -p $redisDemo -f compose.bonus.yaml logs --tail=30 prometheus db-exporter
+```
+
+Open [Query](http://localhost:9090/query), select **Table**, type `up` into **Enter expression**, and click **Execute**. Expect four rows with value `1`. Replace the expression with `redis_up` and execute again. Expect one row with value `1`, confirming the exporter can reach Redis. **No data queried yet** means the UI is still waiting for you to execute an expression.
+
+### 9.2 Generate and verify traffic
+
+With the demo queue empty, run the load test from `part2`. Wait 10 seconds afterward so Prometheus can pick up the new counter values.
+
+```powershell
+python tools/concurrent_join.py --url $queue --drain
+Start-Sleep -Seconds 10
+```
+
+Expect `"passed": true`. In **Table**, execute `http_requests_total{job="app",route!="/metrics"}` and look for `/join` and `/next` with status `200`. Then execute `http_requests_total{job="app",route="/next",status="404"}` to show the final empty-queue probe.
+
+### 9.3 Plot the metrics
+
+On the Query page, select **Graph**, change the range from `1h` to `5m`, and leave **End time** blank so the range ends now. Paste one expression at a time into **Enter expression** and click **Execute**. Use **Add query** if you want to display multiple graphs. Start with request rate and look for a short bump around the load test.
 
 | What to show | PromQL |
 | --- | --- |
@@ -147,9 +170,22 @@ Expect the same passing 200-request report, `appendonly` set to `yes`, and `Ali`
 | HTTP errors per second by status | `sum by (status) (rate(http_requests_total{job="app",status=~"4..\|5.."}[1m]))` |
 | Average HTTP latency in seconds | `sum(rate(http_request_duration_seconds_sum{job="app",route!="/metrics"}[1m])) / sum(rate(http_request_duration_seconds_count{job="app",route!="/metrics"}[1m]))` |
 | 95th-percentile HTTP latency in seconds | `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="app",route!="/metrics"}[1m])))` |
-| Redis health and command rate | `redis_up` and `rate(redis_commands_processed_total[1m])` |
+| Redis commands per second | `rate(redis_commands_processed_total[1m])` |
 
-If you want to show the queue gauge, join one name, wait one scrape interval, and query `queue_length`. Take the name back out and wait for the next scrape to show the gauge returning to zero.
+If the raw counters appear in **Table** but the graph is empty or flat, generate traffic again, wait 10 seconds, and click **Execute**. The rate needs two samples of the same series within its one-minute window. A newly created 404 counter can first appear at `1` without a recorded increase, so run another load test after the first scrape to register another 404. Latency can show gaps when the request rate is zero.
+
+### 9.4 Show the queue gauge, then clean up
+
+In **Table**, execute `max(queue_length{job="app"})`. Join one name, wait for a scrape, and execute again to see the value rise to `1`. Take the name out, wait for another scrape, and execute again to see `0`.
+
+```powershell
+Invoke-RestMethod "$queue/join" -Method Post -ContentType 'application/json' -Body $ali
+# Wait at least 5 seconds and execute the gauge query again.
+curl.exe -i -w '\n' -X POST "$queue/next"
+# Wait at least 5 seconds and execute the gauge query again.
+```
+
+After you finish showing the graphs, run the cleanup. It stops the demo stack and removes its saved metrics.
 
 ```powershell
 docker compose -p $redisDemo -f compose.bonus.yaml down --volumes
