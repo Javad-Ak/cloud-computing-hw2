@@ -60,7 +60,7 @@ $redisDemo = "hw2-redis-demo-$demoId"
 docker compose -p $fileDemo up -d --build --scale app=3 --wait
 docker compose -p $fileDemo restart proxy
 docker compose -p $fileDemo ps
-curl.exe -i "$queue/health"
+curl.exe -fi --retry 5 --retry-all-errors --retry-delay 1 "$queue/health"
 ```
 
 Expect 13 passing tests, three app replicas, one proxy, and HTTP 200 with body `ok`. The unique project names give each demo its own containers and volumes.
@@ -92,6 +92,7 @@ Invoke-RestMethod "$queue/join" -Method Post -ContentType 'application/json' -Bo
 docker compose -p $fileDemo rm -s -f app
 docker compose -p $fileDemo up -d --scale app=3 --wait
 docker compose -p $fileDemo restart proxy
+curl.exe -fi --retry 5 --retry-all-errors --retry-delay 1 "$queue/health"
 curl.exe -i -X POST "$queue/next"
 docker compose -p $fileDemo down --volumes
 ```
@@ -123,6 +124,7 @@ $env:REDIS_URL = 'redis://db:6379/0'
 docker compose -p $redisDemo -f compose.bonus.yaml up -d --build --scale app=3 --wait
 docker compose -p $redisDemo -f compose.bonus.yaml restart proxy
 docker compose -p $redisDemo -f compose.bonus.yaml ps
+curl.exe -fi --retry 5 --retry-all-errors --retry-delay 1 "$queue/health"
 python tools/concurrent_join.py --url $queue --drain
 
 Invoke-RestMethod "$queue/join" -Method Post -ContentType 'application/json' -Body $ali
